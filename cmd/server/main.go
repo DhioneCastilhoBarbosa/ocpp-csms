@@ -22,8 +22,8 @@ func main() {
 	}
 
 	// 2) Config básica
-	certFile := "certs/server.crt"
-	keyFile := "certs/server.key"
+	//certFile := "certs/server.crt"
+	//keyFile := "certs/server.key"
 	ocppPort := 8443
 	ocppPath := "/ocpp/{ws}"
 	httpPort := 3001
@@ -47,8 +47,8 @@ func main() {
 	coreHandler := ocpp.NewCoreHandler(s)
 
 	// 6) Servidor OCPP WSS
-	csms := ocpp.NewWSServer(certFile, keyFile, coreHandler)
-	go csms.Start(ocppPort, ocppPath)
+	csms := ocpp.NewServer(coreHandler)
+go csms.Start(ocppPort, ocppPath)
 
 	// 7) API HTTP para consultar sessões
 	router := gin.Default()

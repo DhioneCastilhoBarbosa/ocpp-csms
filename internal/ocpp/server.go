@@ -2,48 +2,47 @@
 package ocpp
 
 import (
-	"crypto/tls"
 	"log"
 
 	ocpp16 "github.com/lorenzodonini/ocpp-go/ocpp1.6"
+	"github.com/lorenzodonini/ocpp-go/ocppj"
 	"github.com/lorenzodonini/ocpp-go/ws"
 )
 
+// CSMS encapsula o CentralSystem OCPP 1.6
 type CSMS struct {
 	csms ocpp16.CentralSystem
 }
 
-// WSS direto no Go
-func NewWSServer(certFile, keyFile string, handler *CoreHandler) *CSMS {
-	// Carrega certificado
-	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
-	if err != nil {
-		log.Fatalf("erro ao carregar certificado TLS: %v", err)
-	}
+// NewServer cria o CSMS usando WebSocket simples (WS, sem TLS).
+// TLS/WSS fica a cargo do Traefik/Dokploy na borda.
+func NewServer(handler *CoreHandler) *CSMS {
+	// Servidor WebSocket (sem TLS)
+	wsServer := ws.NewServer()
 
-	// Config TLS básica
-	tlsConfig := &tls.Config{
-		Certificates: []tls.Certificate{cert},
-		MinVersion:   tls.VersionTLS12,
-	}
+	// Log de erros de WebSocket (útil pra debugar problema de conexão)
+	go func() {
+		for err := range wsServer.Errors() {
+			log.Printf("[WS ERROR] %v", err)
+		}
+	}()
 
-	// WebSocket server COM TLS
-	wsServer := ws.NewTLSServer(certFile, keyFile, tlsConfig)
+	// Endpoint OCPP-J rodando em cima do WebSocket server
+	endpoint := ocppj.NewServer(wsServer, nil, nil)
 
-	// Deixa a lib criar o ocppj.Server padrão internamente
-	// (endpoint = nil, server = wsServer)
-	csms := ocpp16.NewCentralSystem(nil, wsServer)
+	// Central System OCPP 1.6 usando o endpoint e o wsServer
+	csms := ocpp16.NewCentralSystem(endpoint, wsServer)
 
-	// Handler core (Authorize, Boot, MeterValues etc.)
+	// Registra handler core (Authorize, Boot, Start/Stop, MeterValues etc.)
 	csms.SetCoreHandler(handler)
 
-	// Log de connect
+	// Log de conexão de charge point
 	csms.SetNewChargePointHandler(func(conn ocpp16.ChargePointConnection) {
 		log.Printf("[Connect] ChargePoint conectado: id=%s remote=%v",
 			conn.ID(), conn.RemoteAddr())
 	})
 
-	// Log de disconnect
+	// Log de desconexão de charge point
 	csms.SetChargePointDisconnectedHandler(func(conn ocpp16.ChargePointConnection) {
 		log.Printf("[Disconnect] ChargePoint desconectado: id=%s remote=%v",
 			conn.ID(), conn.RemoteAddr())
@@ -52,11 +51,14 @@ func NewWSServer(certFile, keyFile string, handler *CoreHandler) *CSMS {
 	return &CSMS{csms: csms}
 }
 
+// Start inicia o servidor OCPP na porta e path informados.
+// Exemplo: port=8443, path="/ocpp/{ws}"
 func (s *CSMS) Start(port int, path string) {
-	log.Printf("Iniciando CSMS OCPP 1.6J em wss://0.0.0.0:%d%s", port, path)
+	log.Printf("Iniciando CSMS OCPP 1.6J em ws://0.0.0.0:%d%s", port, path)
 	s.csms.Start(port, path)
 }
 
+// Stop encerra o servidor OCPP.
 func (s *CSMS) Stop() {
 	log.Println("Encerrando CSMS...")
 	s.csms.Stop()
