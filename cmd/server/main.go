@@ -26,7 +26,7 @@ func main() {
 	keyFile := "certs/server.key"
 	ocppPort := 8443
 	ocppPath := "/ocpp/{ws}"
-	httpPort := 8080
+	httpPort := 3001
 
 	// 3) Tarifa default (centavos por kWh)
 	defaultTariff := store.LoadTariffFromEnv()
